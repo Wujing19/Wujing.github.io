@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArtFolio 繪師個人介紹與作品集</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 相對路徑引用樣式表 -->
+  <link rel="stylesheet" href="./assets/css/style.css" />
+</head>
+<body class="bg-[#FAF9F6] text-stone-800 min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-stone-200/80">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="./index.html" class="text-xl font-bold tracking-wide text-stone-900 flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-stone-800 inline-block"></span>
+        ArtFolio
+      </a>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- 本人模式操作按鈕（預設隱藏） -->
+        <div id="adminControls" class="hidden flex items-center gap-2">
+          <button onclick="openUploadModal()" class="px-3.5 py-1.5 rounded-full bg-stone-900 text-white text-sm font-medium hover:bg-stone-700 transition">
+            + 新增作品
+          </button>
+          <button onclick="openPasswordModal()" class="hidden sm:inline-block px-3 py-1.5 rounded-full border border-stone-300 text-stone-700 text-sm hover:bg-stone-100 transition">
+            改密碼
+          </button>
+          <button onclick="handleLogout()" class="px-3 py-1.5 rounded-full border border-stone-300 text-stone-600 text-sm hover:bg-stone-100 transition">
+            登出
+          </button>
+        </div>
+
+        <!-- 粉絲模式登入按鈕 -->
+        <button id="loginBtn" onclick="openLoginModal()" class="px-3.5 py-1.5 rounded-full border border-stone-300 text-stone-700 text-sm font-medium hover:bg-stone-100 transition">
+          本人登入
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+
+    <!-- 繪師個人介紹 Hero 區塊 -->
+    <section class="bg-white rounded-3xl border border-stone-200/80 p-6 sm:p-10 shadow-sm mb-10">
+      <div class="flex flex-col md:flex-row items-center md:items-start gap-6 sm:gap-8">
+        <!-- 頭像 -->
+        <div class="relative shrink-0">
+          <img id="profileAvatar" src="https://api.dicebear.com/9.x/notionists/svg?seed=ArtFolio" alt="繪師頭像"
+            class="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover border-4 border-[#FAF9F6] shadow-md bg-stone-100" />
+        </div>
+
+        <!-- 文字介紹 -->
+        <div class="flex-1 text-center md:text-left space-y-3">
+          <div class="flex flex-col md:flex-row md:items-center gap-2 md:gap-3 justify-center md:justify-start">
+            <h1 id="profileName" class="text-2xl sm:text-3xl font-bold text-stone-900">未命名繪師</h1>
+            <span id="profileTitle" class="inline-block px-3 py-0.5 rounded-full bg-stone-100 text-stone-600 text-xs font-medium self-center md:self-auto">
+              自由插畫家 / 概念美術
+            </span>
+          </div>
+          <p id="profileTagline" class="text-stone-500 text-sm sm:text-base italic">「用光影與色彩，紀錄日常裡的微光。」</p>
+          <p id="profileBio" class="text-stone-600 text-sm leading-relaxed max-w-2xl">
+            歡迎來到我的個人創作空間！這裡存放著我的插畫作品與設定紀錄，歡迎瀏覽、按讚或留言跟我交流。
+          </p>
+
+          <!-- 風格標籤 -->
+          <div id="profileTags" class="flex flex-wrap gap-2 justify-center md:justify-start pt-1"></div>
+
+          <!-- 外部連結與應援按鈕 -->
+          <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-3">
+            <div id="profileLinks" class="flex flex-wrap gap-2"></div>
+
+            <button onclick="handleCheer()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 text-sm font-medium hover:bg-rose-100 transition active:scale-95">
+              <span>♡</span>
+              <span>給繪師加油</span>
+              <span id="cheerCount" class="font-bold">0</span>
+            </button>
+
+            <button id="editProfileBtn" onclick="openProfileModal()" class="hidden px-4 py-1.5 rounded-full bg-stone-900 text-white text-sm font-medium hover:bg-stone-700 transition">
+              編輯個人介紹
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 篩選列：自訂分類 + 搜尋 -->
+    <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <div id="categoryTabs" class="flex items-center gap-2"></div>
+        <button id="manageCategoryBtn" onclick="openCategoryModal()" class="hidden shrink-0 px-3 py-1.5 rounded-full border border-dashed border-stone-400 text-stone-600 text-xs font-medium hover:bg-stone-100 transition">
+          ⚙ 管理分類
+        </button>
+      </div>
+
+      <div class="relative w-full sm:w-64 shrink-0">
+        <input id="searchInput" type="text" placeholder="搜尋作品名稱、說明..."
+          oninput="applyFilters()"
+          class="w-full pl-9 pr-4 py-2 rounded-full bg-white border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
+        <svg class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35z" />
+        </svg>
+      </div>
+    </section>
+
+    <!-- 作品瀑布流畫廊 -->
+    <section id="gallerySection">
+      <div id="galleryGrid" class="masonry-grid"></div>
+
+      <!-- 空狀態 -->
+      <div id="emptyState" class="hidden py-20 text-center bg-white/60 rounded-3xl border border-dashed border-stone-300">
+        <div class="text-4xl mb-3">🎨</div>
+        <p id="emptyStateText" class="text-stone-500 text-sm sm:text-base mb-4">繪師正在準備新作品中，敬請期待。</p>
+        <button id="emptyAddBtn" onclick="openUploadModal()" class="hidden px-5 py-2 rounded-full bg-stone-900 text-white text-sm font-medium hover:bg-stone-700 transition">
+          + 新增第一件作品
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-stone-200 py-6 text-center text-xs text-stone-400">
+    © <span id="footerYear"></span> ArtFolio — 個人創作與作品集展示平台
+  </footer>
+
+  <!-- ================= Modal: 本人登入 ================= -->
+  <div id="loginModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-xl animate-fade-in">
+      <h2 class="text-lg font-bold text-stone-900 mb-1">本人管理登入</h2>
+      <p class="text-xs text-stone-500 mb-4">預設測試密碼：<code class="bg-stone-100 px-1.5 py-0.5 rounded">art1234</code></p>
+      <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+        <input id="loginPasswordInput" type="password" required placeholder="請輸入管理密碼"
+          class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-500" />
+        <p id="loginError" class="hidden text-xs text-rose-600">密碼錯誤，請再試一次。</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeLoginModal()" class="px-4 py-2 rounded-xl text-sm text-stone-600 hover:bg-stone-100">取消</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-700">登入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= Modal: 修改密碼 ================= -->
+  <div id="passwordModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-xl animate-fade-in">
+      <h2 class="text-lg font-bold text-stone-900 mb-4">修改管理密碼</h2>
+      <form onsubmit="handleChangePassword(event)" class="space-y-3">
+        <input id="oldPasswordInput" type="password" required placeholder="目前密碼"
+          class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-500" />
+        <input id="newPasswordInput" type="password" required minlength="4" placeholder="新密碼（至少 4 碼）"
+          class="w-full px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-500" />
+        <p id="passwordError" class="hidden text-xs text-rose-600"></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closePasswordModal()" class="px-4 py-2 rounded-xl text-sm text-stone-600 hover:bg-stone-100">取消</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-700">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= Modal: 編輯個人介紹 ================= -->
+  <div id="profileModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-xl my-8 animate-fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-stone-900">編輯個人介紹</h2>
+        <button onclick="closeProfileModal()" class="text-stone-400 hover:text-stone-700 text-xl leading-none">×</button>
+      </div>
+      <form onsubmit="handleSaveProfile(event)" class="space-y-3 text-sm">
+        <div class="flex items-center gap-4">
+          <img id="editAvatarPreview" src="" alt="頭像預覽" class="w-16 h-16 rounded-full object-cover border border-stone-200 bg-stone-100" />
+          <div class="flex-1 space-y-2">
+            <input id="editAvatarUrl" type="url" placeholder="頭像圖片網址（或下方上傳）" oninput="previewProfileAvatarUrl(this.value)"
+              class="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs focus:outline-none focus:ring-2 focus:ring-stone-400" />
+            <input type="file" accept="image/*" onchange="handleLocalAvatarSelect(event)" class="text-xs text-stone-500 w-full" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="editName" type="text" required placeholder="繪師暱稱" class="px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+          <input id="editTitle" type="text" placeholder="職稱 / 頭銜" class="px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+        </div>
+        <input id="editTagline" type="text" placeholder="一句話標語" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+        <textarea id="editBio" rows="3" placeholder="自我介紹..." class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400"></textarea>
+        <input id="editTags" type="text" placeholder="風格標籤（以逗號分隔，如：日系, 水彩, 原創）" class="w-full px-3 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <input id="editPixiv" type="url" placeholder="Pixiv 連結" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
+          <input id="editTwitter" type="url" placeholder="X (Twitter) 連結" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
+          <input id="editInstagram" type="url" placeholder="Instagram 連結" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
+          <input id="editCommission" type="url" placeholder="個人委託連結" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" onclick="closeProfileModal()" class="px-4 py-2 rounded-xl text-stone-600 hover:bg-stone-100">取消</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-stone-900 text-white font-medium hover:bg-stone-700">儲存介紹</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= Modal: 自訂分類管理 ================= -->
+  <div id="categoryModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl animate-fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-stone-900">管理自訂分類</h2>
+        <button onclick="closeCategoryModal()" class="text-stone-400 hover:text-stone-700 text-xl leading-none">×</button>
+      </div>
+      <form onsubmit="handleAddCategory(event)" class="flex gap-2 mb-4">
+        <input id="newCategoryInput" type="text" required placeholder="輸入新分類名稱..."
+          class="flex-1 px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-stone-900 text-white text-sm font-medium hover:bg-stone-700">新增</button>
+      </form>
+      <p id="categoryError" class="hidden text-xs text-rose-600 mb-2"></p>
+      <ul id="categoryManageList" class="space-y-2 max-h-60 overflow-y-auto pr-1"></ul>
+      <p class="text-[11px] text-stone-400 mt-4">刪除分類後，原屬該分類的作品會自動移回「未分類」，不會遺失。</p>
+    </div>
+  </div>
+
+  <!-- ================= Modal: 新增作品 ================= -->
+  <div id="uploadModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-xl my-8 animate-fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-stone-900">新增作品</h2>
+        <button onclick="closeUploadModal()" class="text-stone-400 hover:text-stone-700 text-xl leading-none">×</button>
+      </div>
+      <form onsubmit="handleAddArtwork(event)" class="space-y-3 text-sm">
+        <div class="space-y-2">
+          <input id="artImageUrl" type="url" placeholder="作品圖片網址（或下方直接上傳本地圖片）" oninput="previewUploadImage(this.value)"
+            class="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+          <input type="file" accept="image/*" onchange="handleLocalArtSelect(event)" class="text-xs text-stone-500 w-full" />
+          <img id="uploadPreviewImg" src="" alt="預覽" class="hidden w-full max-h-48 object-contain rounded-xl bg-stone-100 border border-stone-200" />
+        </div>
+        <input id="artTitle" type="text" required placeholder="作品名稱 *" class="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+
+        <div class="flex gap-2">
+          <select id="artCategory" class="flex-1 px-3 py-2 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-stone-400"></select>
+          <input id="quickCategoryInput" type="text" placeholder="或快速新增分類" class="w-36 px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+          <button type="button" onclick="quickAddCategory()" class="px-3 py-2 rounded-xl border border-stone-300 text-xs hover:bg-stone-100">建立</button>
+        </div>
+
+        <textarea id="artDescription" rows="3" placeholder="創作理念 / 作品說明..." class="w-full px-3.5 py-2 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400"></textarea>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeUploadModal()" class="px-4 py-2 rounded-xl text-stone-600 hover:bg-stone-100">取消</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-stone-900 text-white font-medium hover:bg-stone-700">發佈作品</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= Modal: 作品詳情燈箱 ================= -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6">
+    <div class="bg-white rounded-3xl w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col lg:flex-row shadow-2xl relative animate-fade-in">
+      <button onclick="closeDetailModal()" class="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/90 text-stone-700 hover:bg-stone-200 flex items-center justify-center text-xl shadow">×</button>
+
+      <!-- 左側圖片區 -->
+      <div class="lg:w-3/5 bg-stone-950 flex items-center justify-center relative min-h-[260px] max-h-[50vh] lg:max-h-none">
+        <img id="modalImage" src="" alt="作品大圖" class="max-w-full max-h-[50vh] lg:max-h-[90vh] object-contain" />
+        <button onclick="navigateArtwork(-1)" class="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/20 hover:bg-white/40 text-white text-lg flex items-center justify-center transition">‹</button>
+        <button onclick="navigateArtwork(1)" class="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/20 hover:bg-white/40 text-white text-lg flex items-center justify-center transition">›</button>
+      </div>
+
+      <!-- 右側資訊與互動區 -->
+      <div class="lg:w-2/5 flex flex-col max-h-[42vh] lg:max-h-[92vh] overflow-y-auto p-5 sm:p-6">
+        <div class="space-y-2 pb-4 border-b border-stone-200">
+          <span id="modalCategory" class="inline-block px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 text-xs font-medium"></span>
+          <h2 id="modalTitle" class="text-xl font-bold text-stone-900"></h2>
+          <p id="modalDescription" class="text-sm text-stone-600 leading-relaxed whitespace-pre-line"></p>
+
+          <div class="flex flex-wrap items-center gap-2 pt-3">
+            <button id="modalLikeBtn" onclick="toggleLikeCurrentArtwork()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-rose-200 bg-rose-50 text-rose-600 text-sm font-medium hover:bg-rose-100 transition">
+              <span id="modalLikeIcon">♡</span>
+              <span id="modalLikeCount">0</span>
+            </button>
+            <button onclick="copyShareLink()" class="px-3.5 py-1.5 rounded-full border border-stone-200 text-stone-600 text-xs hover:bg-stone-100 transition">
+              複製分享連結
+            </button>
+            <button id="modalDeleteBtn" onclick="deleteCurrentArtwork()" class="hidden ml-auto px-3 py-1.5 rounded-full text-rose-600 text-xs hover:bg-rose-50 transition">
+              刪除此作品
+            </button>
+          </div>
+        </div>
+
+        <!-- 留言板 -->
+        <div class="flex-1 pt-4 flex flex-col min-h-0">
+          <h3 class="text-sm font-bold text-stone-800 mb-3">粉絲留言</h3>
+          <div id="modalCommentsList" class="space-y-2.5 flex-1 overflow-y-auto mb-3 pr-1 text-sm"></div>
+          <form onsubmit="handleAddComment(event)" class="space-y-2 pt-2 border-t border-stone-100">
+            <input id="commentAuthor" type="text" placeholder="你的暱稱（選填，預設訪客）"
+              class="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs focus:outline-none focus:ring-2 focus:ring-stone-400" />
+            <div class="flex gap-2">
+              <input id="commentText" type="text" required placeholder="留句話給繪師吧..."
+                class="flex-1 px-3 py-1.5 rounded-lg border border-stone-300 text-xs focus:outline-none focus:ring-2 focus:ring-stone-400" />
+              <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-stone-900 text-white text-xs font-medium hover:bg-stone-700">送出</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-stone-900 text-white text-xs shadow-lg"></div>
+
+  <!-- 相對路徑引用主程式 -->
+  <script src="./assets/js/main.js"></script>
+</body>
+</html>
