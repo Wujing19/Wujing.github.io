@@ -9,10 +9,10 @@ const STORAGE_KEYS = {
 
 const DEFAULT_PROFILE = {
   avatar: 'https://api.dicebear.com/9.x/notionists/svg?seed=ArtFolio',
-  name: '未命名繪師',
-  title: '自由插畫家 / 概念美術',
-  tagline: '「用光影與色彩，紀錄日常裡的微光。」',
-  bio: '歡迎來到我的個人創作空間！這裡存放著我的插畫作品與設定紀錄，歡迎瀏覽、按讚或留言跟我交流。',
+  name: '吳景田',
+  title: '自由插畫家 ',
+  tagline: '「期末小網頁。」',
+  bio: '晚餐吃甚麼!。',
   tags: ['原創插畫', '角色設計'],
   links: { pixiv: '', twitter: '', instagram: '', commission: '' },
 };
