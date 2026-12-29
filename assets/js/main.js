@@ -1,60 +1,90 @@
-const STORAGE_KEYS = {
-  PROFILE: 'artfolio_profile_v2',
-  CATEGORIES: 'artfolio_categories_v2',
-  ARTWORKS: 'artfolio_artworks_v2',
-  LIKES: 'artfolio_likes_v2',
-  PASSWORD: 'artfolio_admin_password_v2',
-  CHEERS: 'artfolio_cheers_v2',
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  getDocs,
+  addDoc,
+  query,
+  orderBy,
+  increment,
+  arrayUnion,
+  arrayRemove,
+} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
+import {
+  getStorage,
+  ref,
+  uploadBytes,
+  getDownloadURL,
+} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js';
+
+// ================= 請貼上你的 Firebase 設定 =================
+const firebaseConfig = {
+  apiKey: "AIzaSyDxUqagRcMiYB306BwQRAvHeHkba_nUUX8",
+  authDomain: "wujing-5ebdb.firebaseapp.com",
+  projectId: "wujing-5ebdb",
+  storageBucket: "wujing-5ebdb.firebasestorage.app",
+  messagingSenderId: "183625484027",
+  appId: "1:183625484027:web:105e211cce63e6ad8d525e",
+  measurementId: "G-HBEPGTP3Q0"
 };
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+// Firestore 集合與文件路徑
+const SETTINGS_DOC = doc(db, 'site', 'settings');
+const ARTWORKS_COL = collection(db, 'artworks');
+const LIKES_KEY = 'artfolio_liked_ids_local';
 
 const DEFAULT_PROFILE = {
   avatar: 'https://api.dicebear.com/9.x/notionists/svg?seed=ArtFolio',
-  name: '吳景田',
-  title: '自由插畫家 ',
-  tagline: '「期末小網頁。」',
-  bio: '晚餐吃甚麼!。',
+  name: '未命名繪師',
+  title: '自由插畫家 / 概念美術',
+  tagline: '「用光影與色彩，紀錄日常裡的微光。」',
+  bio: '歡迎來到我的個人創作空間！這裡存放著我的插畫作品與設定紀錄，歡迎瀏覽、按讚或留言跟我交流。',
   tags: ['原創插畫', '角色設計'],
   links: { pixiv: '', twitter: '', instagram: '', commission: '' },
 };
 
-function readJSON(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-function writeJSON(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
-}
-
 // 狀態
 let isAdmin = false;
-let adminPassword = localStorage.getItem(STORAGE_KEYS.PASSWORD) || 'art1234';
-let profile = readJSON(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE);
-let categories = readJSON(STORAGE_KEYS.CATEGORIES, []);
-let artworks = readJSON(STORAGE_KEYS.ARTWORKS, []);
-let likedIds = readJSON(STORAGE_KEYS.LIKES, []);
-let cheerCount = Number(localStorage.getItem(STORAGE_KEYS.CHEERS) || 0);
+let profile = { ...DEFAULT_PROFILE };
+let categories = [];
+let artworks = [];
+let cheerCount = 0;
+let likedIds = JSON.parse(localStorage.getItem(LIKES_KEY) || '[]');
 
 let currentCategory = '全部';
 let filteredArtworks = [];
 let currentModalId = null;
-let pendingAvatarDataUrl = '';
-let pendingArtDataUrl = '';
+let pendingAvatarFile = null;
+let pendingArtFile = null;
 
-// 初始化
-document.addEventListener('DOMContentLoaded', () => {
+// ================= 初始化與資料讀取 =================
+document.addEventListener('DOMContentLoaded', async () => {
   const yearEl = document.getElementById('footerYear');
   if (yearEl) yearEl.textContent = new Date().getFullYear();
 
-  renderRoleUI();
-  renderProfile();
-  renderCategories();
-  applyFilters();
+  onAuthStateChanged(auth, (user) => {
+    isAdmin = !!user;
+    renderRoleUI();
+  });
 
-  // 鍵盤操作燈箱
+  await Promise.all([loadSiteSettings(), loadArtworks()]);
+
   document.addEventListener('keydown', (e) => {
     const detailModal = document.getElementById('detailModal');
     if (detailModal.classList.contains('hidden')) return;
@@ -64,15 +94,52 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+async function loadSiteSettings() {
+  try {
+    const snap = await getDoc(SETTINGS_DOC);
+    if (snap.exists()) {
+      const data = snap.data();
+      profile = { ...DEFAULT_PROFILE, ...(data.profile || {}) };
+      categories = Array.isArray(data.categories) ? data.categories : [];
+      cheerCount = Number(data.cheerCount || 0);
+    }
+  } catch (err) {
+    console.error('讀取網站設定失敗：', err);
+    showToast('讀取雲端設定失敗，請檢查 Firebase 設定');
+  }
+  renderProfile();
+  renderCategories();
+}
+
+async function loadArtworks() {
+  try {
+    const q = query(ARTWORKS_COL, orderBy('createdAt', 'desc'));
+    const snap = await getDocs(q);
+    artworks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    console.error('讀取作品失敗：', err);
+    showToast('讀取雲端作品失敗');
+  }
+  renderCategories();
+  applyFilters();
+}
+
 function showToast(msg) {
   const toast = document.getElementById('toast');
   toast.textContent = msg;
   toast.classList.remove('hidden');
   clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => toast.classList.add('hidden'), 2200);
+  toast._timer = setTimeout(() => toast.classList.add('hidden'), 2400);
 }
 
-// ================= 權限與角色 UI =================
+async function uploadImageToStorage(file, folder) {
+  const safeName = `${Date.now()}_${file.name.replace(/[^\w.-]/g, '_')}`;
+  const storageRef = ref(storage, `${folder}/${safeName}`);
+  await uploadBytes(storageRef, file);
+  return await getDownloadURL(storageRef);
+}
+
+// ================= 權限與 Firebase 登入 =================
 function renderRoleUI() {
   document.getElementById('adminControls').classList.toggle('hidden', !isAdmin);
   document.getElementById('loginBtn').classList.toggle('hidden', isAdmin);
@@ -81,8 +148,7 @@ function renderRoleUI() {
   document.getElementById('emptyAddBtn').classList.toggle('hidden', !isAdmin);
   document.getElementById('modalDeleteBtn').classList.toggle('hidden', !isAdmin);
 
-  const emptyText = document.getElementById('emptyStateText');
-  emptyText.textContent = isAdmin
+  document.getElementById('emptyStateText').textContent = isAdmin
     ? '目前尚未新增任何作品，點擊下方按鈕開始上傳吧！'
     : '繪師正在準備新作品中，敬請期待。';
 
@@ -91,59 +157,41 @@ function renderRoleUI() {
 }
 
 function openLoginModal() {
-  document.getElementById('loginPasswordInput').value = '';
   document.getElementById('loginError').classList.add('hidden');
   document.getElementById('loginModal').classList.remove('hidden');
 }
 function closeLoginModal() {
   document.getElementById('loginModal').classList.add('hidden');
 }
-function handleAdminLogin(e) {
+async function handleAdminLogin(e) {
   e.preventDefault();
-  const input = document.getElementById('loginPasswordInput').value;
-  const savedPw = localStorage.getItem(STORAGE_KEYS.PASSWORD) || adminPassword || 'art1234';
-  if (input === savedPw) {
-    isAdmin = true;
+  const email = document.getElementById('loginEmailInput').value.trim();
+  const password = document.getElementById('loginPasswordInput').value;
+  const errEl = document.getElementById('loginError');
+  const btn = document.getElementById('loginSubmitBtn');
+
+  errEl.classList.add('hidden');
+  btn.disabled = true;
+  btn.textContent = '登入中...';
+
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
     closeLoginModal();
-    renderRoleUI();
-    showToast('已進入本人管理模式');
-  } else {
-    document.getElementById('loginError').classList.remove('hidden');
+    showToast('已登入本人管理模式');
+  } catch (err) {
+    errEl.textContent = '帳號或密碼錯誤，請再試一次。';
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '登入';
   }
 }
-function handleLogout() {
-  isAdmin = false;
-  renderRoleUI();
+async function handleLogout() {
+  await signOut(auth);
   showToast('已登出管理模式');
 }
 
-function openPasswordModal() {
-  document.getElementById('oldPasswordInput').value = '';
-  document.getElementById('newPasswordInput').value = '';
-  document.getElementById('passwordError').classList.add('hidden');
-  document.getElementById('passwordModal').classList.remove('hidden');
-}
-function closePasswordModal() {
-  document.getElementById('passwordModal').classList.add('hidden');
-}
-function handleChangePassword(e) {
-  e.preventDefault();
-  const oldPw = document.getElementById('oldPasswordInput').value;
-  const newPw = document.getElementById('newPasswordInput').value;
-  const savedPw = localStorage.getItem(STORAGE_KEYS.PASSWORD) || adminPassword || 'art1234';
-  const errEl = document.getElementById('passwordError');
-  if (oldPw !== savedPw) {
-    errEl.textContent = '目前密碼不正確。';
-    errEl.classList.remove('hidden');
-    return;
-  }
-  adminPassword = newPw;
-  localStorage.setItem(STORAGE_KEYS.PASSWORD, newPw);
-  closePasswordModal();
-  showToast('管理密碼已更新');
-}
-
-// ================= 個人介紹 =================
+// ================= 個人介紹與應援 =================
 function renderProfile() {
   document.getElementById('profileAvatar').src = profile.avatar || DEFAULT_PROFILE.avatar;
   document.getElementById('profileName').textContent = profile.name || '未命名繪師';
@@ -174,17 +222,22 @@ function renderProfile() {
     .join('');
 }
 
-function handleCheer() {
+async function handleCheer() {
   cheerCount += 1;
-  localStorage.setItem(STORAGE_KEYS.CHEERS, String(cheerCount));
   document.getElementById('cheerCount').textContent = cheerCount;
-  showToast('謝謝你的加油應援！');
+  try {
+    await setDoc(SETTINGS_DOC, { cheerCount: increment(1) }, { merge: true });
+    showToast('謝謝你的加油應援！');
+  } catch {
+    showToast('應援送出失敗');
+  }
 }
 
 function openProfileModal() {
-  pendingAvatarDataUrl = '';
+  pendingAvatarFile = null;
+  document.getElementById('editAvatarFile').value = '';
   document.getElementById('editAvatarPreview').src = profile.avatar || DEFAULT_PROFILE.avatar;
-  document.getElementById('editAvatarUrl').value = (profile.avatar || '').startsWith('data:') ? '' : (profile.avatar || '');
+  document.getElementById('editAvatarUrl').value = (profile.avatar || '').startsWith('http') ? profile.avatar : '';
   document.getElementById('editName').value = profile.name || '';
   document.getElementById('editTitle').value = profile.title || '';
   document.getElementById('editTagline').value = profile.tagline || '';
@@ -201,41 +254,57 @@ function closeProfileModal() {
 }
 function previewProfileAvatarUrl(url) {
   if (url) {
-    pendingAvatarDataUrl = '';
+    pendingAvatarFile = null;
     document.getElementById('editAvatarPreview').src = url;
   }
 }
 function handleLocalAvatarSelect(e) {
   const file = e.target.files?.[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    pendingAvatarDataUrl = ev.target.result;
-    document.getElementById('editAvatarPreview').src = pendingAvatarDataUrl;
-  };
-  reader.readAsDataURL(file);
+  pendingAvatarFile = file;
+  document.getElementById('editAvatarPreview').src = URL.createObjectURL(file);
 }
-function handleSaveProfile(e) {
+async function handleSaveProfile(e) {
   e.preventDefault();
-  const urlVal = document.getElementById('editAvatarUrl').value.trim();
-  profile = {
-    avatar: pendingAvatarDataUrl || urlVal || profile.avatar || DEFAULT_PROFILE.avatar,
-    name: document.getElementById('editName').value.trim(),
-    title: document.getElementById('editTitle').value.trim(),
-    tagline: document.getElementById('editTagline').value.trim(),
-    bio: document.getElementById('editBio').value.trim(),
-    tags: document.getElementById('editTags').value.split(',').map((s) => s.trim()).filter(Boolean),
-    links: {
-      pixiv: document.getElementById('editPixiv').value.trim(),
-      twitter: document.getElementById('editTwitter').value.trim(),
-      instagram: document.getElementById('editInstagram').value.trim(),
-      commission: document.getElementById('editCommission').value.trim(),
-    },
-  };
-  writeJSON(STORAGE_KEYS.PROFILE, profile);
-  renderProfile();
-  closeProfileModal();
-  showToast('個人介紹已更新');
+  if (!isAdmin) return showToast('請先登入');
+
+  const btn = document.getElementById('saveProfileBtn');
+  btn.disabled = true;
+  btn.textContent = '儲存中...';
+
+  try {
+    let avatarUrl = document.getElementById('editAvatarUrl').value.trim() || profile.avatar || DEFAULT_PROFILE.avatar;
+    if (pendingAvatarFile) {
+      avatarUrl = await uploadImageToStorage(pendingAvatarFile, 'avatars');
+    }
+
+    const updated = {
+      avatar: avatarUrl,
+      name: document.getElementById('editName').value.trim(),
+      title: document.getElementById('editTitle').value.trim(),
+      tagline: document.getElementById('editTagline').value.trim(),
+      bio: document.getElementById('editBio').value.trim(),
+      tags: document.getElementById('editTags').value.split(',').map((s) => s.trim()).filter(Boolean),
+      links: {
+        pixiv: document.getElementById('editPixiv').value.trim(),
+        twitter: document.getElementById('editTwitter').value.trim(),
+        instagram: document.getElementById('editInstagram').value.trim(),
+        commission: document.getElementById('editCommission').value.trim(),
+      },
+    };
+
+    await setDoc(SETTINGS_DOC, { profile: updated }, { merge: true });
+    profile = updated;
+    renderProfile();
+    closeProfileModal();
+    showToast('個人介紹已同步至雲端');
+  } catch (err) {
+    console.error(err);
+    showToast('儲存失敗，請確認 Firebase 權限');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '儲存至雲端';
+  }
 }
 
 // ================= 自訂分類 =================
@@ -245,8 +314,7 @@ function renderCategories() {
   if (hasUncategorized && !allTabs.includes('未分類')) allTabs.push('未分類');
   if (!allTabs.includes(currentCategory)) currentCategory = '全部';
 
-  const tabsEl = document.getElementById('categoryTabs');
-  tabsEl.innerHTML = allTabs
+  document.getElementById('categoryTabs').innerHTML = allTabs
     .map((cat) => {
       const active = cat === currentCategory;
       return `<button onclick="selectCategory('${escapeAttr(cat)}')" class="shrink-0 px-4 py-1.5 rounded-full text-sm font-medium transition ${
@@ -298,7 +366,7 @@ function renderCategoryManageList() {
     )
     .join('');
 }
-function handleAddCategory(e) {
+async function handleAddCategory(e) {
   e.preventDefault();
   const val = document.getElementById('newCategoryInput').value.trim();
   const err = document.getElementById('categoryError');
@@ -314,21 +382,21 @@ function handleAddCategory(e) {
   }
   err.classList.add('hidden');
   categories.push(val);
-  writeJSON(STORAGE_KEYS.CATEGORIES, categories);
+  await setDoc(SETTINGS_DOC, { categories }, { merge: true });
   document.getElementById('newCategoryInput').value = '';
   renderCategories();
 }
-function quickAddCategory() {
+async function quickAddCategory() {
   const val = document.getElementById('quickCategoryInput').value.trim();
   if (!val || val === '全部' || val === '未分類' || categories.includes(val)) return;
   categories.push(val);
-  writeJSON(STORAGE_KEYS.CATEGORIES, categories);
+  await setDoc(SETTINGS_DOC, { categories }, { merge: true });
   document.getElementById('quickCategoryInput').value = '';
   renderCategories();
   document.getElementById('artCategory').value = val;
   showToast(`已建立分類「${val}」`);
 }
-function renameCategory(idx) {
+async function renameCategory(idx) {
   const oldName = categories[idx];
   const next = prompt(`將「${oldName}」重新命名為：`, oldName);
   if (!next) return;
@@ -338,29 +406,32 @@ function renameCategory(idx) {
     return;
   }
   categories[idx] = trimmed;
+  await setDoc(SETTINGS_DOC, { categories }, { merge: true });
+  const targets = artworks.filter((a) => a.category === oldName);
+  await Promise.all(targets.map((a) => updateDoc(doc(db, 'artworks', a.id), { category: trimmed })));
   artworks = artworks.map((a) => (a.category === oldName ? { ...a, category: trimmed } : a));
   if (currentCategory === oldName) currentCategory = trimmed;
-  writeJSON(STORAGE_KEYS.CATEGORIES, categories);
-  writeJSON(STORAGE_KEYS.ARTWORKS, artworks);
   renderCategories();
   applyFilters();
 }
-function deleteCategory(idx) {
+async function deleteCategory(idx) {
   const name = categories[idx];
   if (!confirm(`確定刪除分類「${name}」？原屬此分類的作品會移至「未分類」。`)) return;
   categories.splice(idx, 1);
+  await setDoc(SETTINGS_DOC, { categories }, { merge: true });
+  const targets = artworks.filter((a) => a.category === name);
+  await Promise.all(targets.map((a) => updateDoc(doc(db, 'artworks', a.id), { category: '未分類' })));
   artworks = artworks.map((a) => (a.category === name ? { ...a, category: '未分類' } : a));
   if (currentCategory === name) currentCategory = '全部';
-  writeJSON(STORAGE_KEYS.CATEGORIES, categories);
-  writeJSON(STORAGE_KEYS.ARTWORKS, artworks);
   renderCategories();
   applyFilters();
 }
 
 // ================= 作品上傳與畫廊渲染 =================
 function openUploadModal() {
-  pendingArtDataUrl = '';
+  pendingArtFile = null;
   document.getElementById('artImageUrl').value = '';
+  document.getElementById('artImageFile').value = '';
   document.getElementById('artTitle').value = '';
   document.getElementById('artDescription').value = '';
   document.getElementById('quickCategoryInput').value = '';
@@ -374,7 +445,7 @@ function closeUploadModal() {
 function previewUploadImage(url) {
   const img = document.getElementById('uploadPreviewImg');
   if (url) {
-    pendingArtDataUrl = '';
+    pendingArtFile = null;
     img.src = url;
     img.classList.remove('hidden');
   } else {
@@ -384,38 +455,54 @@ function previewUploadImage(url) {
 function handleLocalArtSelect(e) {
   const file = e.target.files?.[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    pendingArtDataUrl = ev.target.result;
-    const img = document.getElementById('uploadPreviewImg');
-    img.src = pendingArtDataUrl;
-    img.classList.remove('hidden');
-  };
-  reader.readAsDataURL(file);
+  pendingArtFile = file;
+  const img = document.getElementById('uploadPreviewImg');
+  img.src = URL.createObjectURL(file);
+  img.classList.remove('hidden');
 }
-function handleAddArtwork(e) {
+async function handleAddArtwork(e) {
   e.preventDefault();
-  const imgSrc = pendingArtDataUrl || document.getElementById('artImageUrl').value.trim();
-  if (!imgSrc) {
-    showToast('請輸入圖片網址或選擇本地圖片');
+  if (!isAdmin) return showToast('請先登入');
+
+  const btn = document.getElementById('uploadSubmitBtn');
+  const urlVal = document.getElementById('artImageUrl').value.trim();
+  if (!pendingArtFile && !urlVal) {
+    showToast('請輸入圖片網址或選擇要上傳的圖片');
     return;
   }
-  const newArt = {
-    id: 'art_' + Date.now(),
-    title: document.getElementById('artTitle').value.trim(),
-    category: document.getElementById('artCategory').value || '未分類',
-    image: imgSrc,
-    description: document.getElementById('artDescription').value.trim(),
-    likes: 0,
-    comments: [],
-    createdAt: Date.now(),
-  };
-  artworks.unshift(newArt);
-  writeJSON(STORAGE_KEYS.ARTWORKS, artworks);
-  closeUploadModal();
-  renderCategories();
-  applyFilters();
-  showToast('作品已發佈！');
+
+  btn.disabled = true;
+  btn.textContent = '上傳中...';
+
+  try {
+    let finalImageUrl = urlVal;
+    if (pendingArtFile) {
+      finalImageUrl = await uploadImageToStorage(pendingArtFile, 'artworks');
+    }
+
+    const payload = {
+      title: document.getElementById('artTitle').value.trim(),
+      category: document.getElementById('artCategory').value || '未分類',
+      image: finalImageUrl,
+      description: document.getElementById('artDescription').value.trim(),
+      likes: 0,
+      comments: [],
+      createdAt: Date.now(),
+    };
+
+    const docRef = await addDoc(ARTWORKS_COL, payload);
+    artworks.unshift({ id: docRef.id, ...payload });
+    closeUploadModal();
+    renderCategories();
+    applyFilters();
+    showToast('作品已發佈至雲端！');
+  } catch (err) {
+    console.error(err);
+    showToast('上傳失敗，請確認 Firebase Storage 權限');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '發佈作品';
+  }
 }
 
 function applyFilters() {
@@ -424,7 +511,7 @@ function applyFilters() {
     const matchCat = currentCategory === '全部' || a.category === currentCategory;
     const matchKw =
       !kw ||
-      a.title.toLowerCase().includes(kw) ||
+      (a.title || '').toLowerCase().includes(kw) ||
       (a.description || '').toLowerCase().includes(kw) ||
       (a.category || '').toLowerCase().includes(kw);
     return matchCat && matchKw;
@@ -497,26 +584,30 @@ function updateModalLikeUI(art) {
   document.getElementById('modalLikeIcon').textContent = liked ? '♥' : '♡';
   document.getElementById('modalLikeCount').textContent = art.likes || 0;
 }
-function toggleLikeById(id) {
+async function toggleLikeById(id) {
   const art = artworks.find((a) => a.id === id);
   if (!art) return;
   const idx = likedIds.indexOf(id);
-  if (idx >= 0) {
-    likedIds.splice(idx, 1);
-    art.likes = Math.max(0, (art.likes || 0) - 1);
-  } else {
-    likedIds.push(id);
-    art.likes = (art.likes || 0) + 1;
-  }
-  writeJSON(STORAGE_KEYS.LIKES, likedIds);
-  writeJSON(STORAGE_KEYS.ARTWORKS, artworks);
+  const delta = idx >= 0 ? -1 : 1;
+
+  if (idx >= 0) likedIds.splice(idx, 1);
+  else likedIds.push(id);
+  art.likes = Math.max(0, (art.likes || 0) + delta);
+  localStorage.setItem(LIKES_KEY, JSON.stringify(likedIds));
   renderGallery();
+
   if (currentModalId === id) {
     updateModalLikeUI(art);
     const icon = document.getElementById('modalLikeIcon');
     icon.classList.remove('heart-pop');
     void icon.offsetWidth;
     icon.classList.add('heart-pop');
+  }
+
+  try {
+    await updateDoc(doc(db, 'artworks', id), { likes: increment(delta) });
+  } catch (err) {
+    console.error(err);
   }
 }
 function toggleLikeCurrentArtwork() {
@@ -547,34 +638,54 @@ function renderModalComments(art) {
     )
     .join('');
 }
-function handleAddComment(e) {
+async function handleAddComment(e) {
   e.preventDefault();
   const art = artworks.find((a) => a.id === currentModalId);
   if (!art) return;
   const author = document.getElementById('commentAuthor').value.trim() || '訪客';
   const text = document.getElementById('commentText').value.trim();
   if (!text) return;
+
+  const newComment = { id: 'c_' + Date.now(), author, text };
   art.comments = art.comments || [];
-  art.comments.push({ id: 'c_' + Date.now(), author, text });
-  writeJSON(STORAGE_KEYS.ARTWORKS, artworks);
+  art.comments.push(newComment);
   document.getElementById('commentText').value = '';
   renderModalComments(art);
+
+  try {
+    await updateDoc(doc(db, 'artworks', art.id), { comments: arrayUnion(newComment) });
+  } catch (err) {
+    console.error(err);
+    showToast('留言送出失敗');
+  }
 }
-function handleDeleteComment(artId, commentId) {
+async function handleDeleteComment(artId, commentId) {
   const art = artworks.find((a) => a.id === artId);
   if (!art) return;
-  art.comments = (art.comments || []).filter((c) => c.id !== commentId);
-  writeJSON(STORAGE_KEYS.ARTWORKS, artworks);
+  const target = (art.comments || []).find((c) => c.id === commentId);
+  if (!target) return;
+  art.comments = art.comments.filter((c) => c.id !== commentId);
   renderModalComments(art);
+  try {
+    await updateDoc(doc(db, 'artworks', artId), { comments: arrayRemove(target) });
+  } catch (err) {
+    console.error(err);
+  }
 }
-function deleteCurrentArtwork() {
-  if (!currentModalId || !confirm('確定要刪除這件作品嗎？')) return;
-  artworks = artworks.filter((a) => a.id !== currentModalId);
-  writeJSON(STORAGE_KEYS.ARTWORKS, artworks);
-  closeDetailModal();
-  renderCategories();
-  applyFilters();
-  showToast('已刪除作品');
+async function deleteCurrentArtwork() {
+  if (!isAdmin || !currentModalId || !confirm('確定要刪除這件作品嗎？')) return;
+  const id = currentModalId;
+  try {
+    await deleteDoc(doc(db, 'artworks', id));
+    artworks = artworks.filter((a) => a.id !== id);
+    closeDetailModal();
+    renderCategories();
+    applyFilters();
+    showToast('已從雲端刪除作品');
+  } catch (err) {
+    console.error(err);
+    showToast('刪除失敗');
+  }
 }
 
 // ================= XSS 防護工具 =================
@@ -588,3 +699,39 @@ function escapeHtml(str) {
 function escapeAttr(str) {
   return String(str || '').replace(/'/g, "\\'");
 }
+
+// 因為使用了 type="module"，把 HTML inline onclick 會用到的函式掛回 window
+Object.assign(window, {
+  openLoginModal,
+  closeLoginModal,
+  handleAdminLogin,
+  handleLogout,
+  openProfileModal,
+  closeProfileModal,
+  previewProfileAvatarUrl,
+  handleLocalAvatarSelect,
+  handleSaveProfile,
+  handleCheer,
+  selectCategory,
+  openCategoryModal,
+  closeCategoryModal,
+  handleAddCategory,
+  quickAddCategory,
+  renameCategory,
+  deleteCategory,
+  openUploadModal,
+  closeUploadModal,
+  previewUploadImage,
+  handleLocalArtSelect,
+  handleAddArtwork,
+  applyFilters,
+  openDetailModal,
+  closeDetailModal,
+  navigateArtwork,
+  toggleLikeById,
+  toggleLikeCurrentArtwork,
+  copyShareLink,
+  handleAddComment,
+  handleDeleteComment,
+  deleteCurrentArtwork,
+});
