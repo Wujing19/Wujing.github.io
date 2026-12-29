@@ -41,12 +41,11 @@ const $ = (id) => document.getElementById(id);
 
 function escapeHtml(str) {
   return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, '&quot;');
+    .replaceAll("&", String.fromCharCode(38) + "amp;")
+    .replaceAll("<", String.fromCharCode(38) + "lt;")
+    .replaceAll(">", String.fromCharCode(38) + "gt;")
+    .replaceAll('"', String.fromCharCode(38) + "quot;");
 }
-
 function showToast(msg) {
   const el = $("toast");
   if (!el) return;
